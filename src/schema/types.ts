@@ -7,7 +7,7 @@ export type Ref = {
   url: string;
 };
 // geneanet id: "<tree>:<index>", or "<tree>:<n>/<p>/<oc>" for a search hit with no index yet;
-// matchid id: its `id`; geni: "profile-<n>".
+// matchid id: its `id`; geni: "profile-<n>"; familysearch: the person id, "KWCB-1ZX".
 
 export type DateValue = {
   date?: string; // ISO, as precise as known: "1897-04-03", "1897-04", "1897"
@@ -77,6 +77,8 @@ export type Person = {
   // `full` carries `children`; `summary` carries `childCount` only.
   families?: { spouse?: Brief; events: Event[]; children?: Brief[]; childCount?: number }[];
   notes?: string;
+  /** Sources attached to the person as a whole rather than to one event (FamilySearch). */
+  citations?: Citation[];
   withheld?: Withheld;
   withheldReason?: string;
   // Geneanet extras.

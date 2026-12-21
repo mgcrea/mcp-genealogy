@@ -38,7 +38,7 @@ export type Call = { url: URL; body: string; method: string };
 export const connect = async (
   env: Record<string, string> = {},
   impl?: FetchLike,
-  opts: { now?: () => number } = {},
+  opts: { now?: () => number; openBrowser?: (url: string) => Promise<void> } = {},
 ) => {
   const config: Config = loadConfig(env);
   const calls: Call[] = [];
@@ -51,11 +51,12 @@ export const connect = async (
     });
     return impl ? impl(url, init) : binResponse(new Uint8Array());
   });
-  const { server, cache } = createServer({
+  const { server, cache, familysearch } = createServer({
     config,
     fetch: fetchMock as unknown as typeof fetch,
     gate: async () => {},
     ...(opts.now ? { now: opts.now } : {}),
+    ...(opts.openBrowser ? { openBrowser: opts.openBrowser } : {}),
   });
 
   // Both halves of a linked pair must come from the SAME package: v2 exports
@@ -70,6 +71,8 @@ export const connect = async (
     client,
     /** The server's person cache, to check what a call left in it. */
     cache,
+    /** The FamilySearch client, when FAMILYSEARCH_APP_KEY was in `env`. */
+    familysearch,
     /** Plain data, never the mock: a vitest mock in the return type fails tsc with TS2883. */
     calls: (): Call[] => calls,
     toolNames: async (): Promise<string[]> =>

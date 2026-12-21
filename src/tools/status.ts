@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
+import type { FamilySearchClient } from "#/sources/familysearch/client";
 import type { GeneanetClient } from "#/sources/geneanet/geneanet";
 import { encodeSearchRequest } from "#/sources/geneanet/proto/messages";
 import { buildRecordsQuery, parseRecordsPage } from "#/sources/geneanet/records";
@@ -26,7 +27,20 @@ export const registerStatusTools = (
   server: McpServer,
   client: GeneanetClient,
   ctx: ToolContext,
+  familysearch?: FamilySearchClient,
 ): void => {
+  /** Settings and session, never the key or the token themselves. */
+  const familysearchStatus = () =>
+    familysearch
+      ? {
+          familysearch: {
+            environment: familysearch.config.apiBaseUrl,
+            redirectUri: familysearch.config.redirectUri,
+            ...familysearch.auth.status(),
+          },
+        }
+      : {};
+
   server.registerTool(
     "genealogy_status",
     {
@@ -37,7 +51,11 @@ export const registerStatusTools = (
         "site-wide search and, when GENEANET_TREE is set, the tree API. No credentials are ever " +
         "needed: everything read is public. Call this when a tool fails with a Cloudflare or " +
         "markup error, to tell a site change from a one-off. Also gives exportDir, the folder " +
-        "genealogy_export_gedcom writes to.",
+        "genealogy_export_gedcom writes to." +
+        (familysearch
+          ? " FamilySearch: whether a session is signed in and the redirect URI a sign-in uses; " +
+            "the check reads the signed-in user's name."
+          : ""),
       inputSchema: z.object({
         check: z
           .boolean()
@@ -61,7 +79,9 @@ export const registerStatusTools = (
         };
         const adjusted = config.adjusted.length ? { adjustedSettings: config.adjusted } : {};
         const { exportDir } = config;
-        if (!check) return { sources: { geneanet }, exportDir, ...adjusted };
+        if (!check) {
+          return { sources: { geneanet, ...familysearchStatus() }, exportDir, ...adjusted };
+        }
 
         const records = await probe(async () => {
           const html = await client.searchRecordsPage(
@@ -82,8 +102,23 @@ export const registerStatusTools = (
                 : `ok (tree ${config.tree} answered, empty)`;
             })
           : "skipped: GENEANET_TREE is not set";
+        const fs = familysearchStatus().familysearch;
+        const user =
+          familysearch && fs
+            ? fs.signedIn
+              ? await probe(async () => {
+                  const doc = (await familysearch.get("/users/current")) as
+                    | { users?: { displayName?: unknown }[] }
+                    | undefined;
+                  return `ok (signed in as ${String(doc?.users?.[0]?.displayName ?? "?")})`;
+                })
+              : "skipped: not signed in (familysearch_auth_login)"
+            : undefined;
         return {
-          sources: { geneanet: { ...geneanet, checks: { siteSearch: records, treeApi: tree } } },
+          sources: {
+            geneanet: { ...geneanet, checks: { siteSearch: records, treeApi: tree } },
+            ...(fs ? { familysearch: { ...fs, checks: { currentUser: user } } } : {}),
+          },
           exportDir,
           ...adjusted,
         };

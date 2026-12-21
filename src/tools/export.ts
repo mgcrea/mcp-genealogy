@@ -348,7 +348,12 @@ export const registerExportTools = (
         }
         for (const r of args.people ?? []) {
           if (r.source !== "geneanet") {
-            throw new ArgumentError(`A ${r.source} ref cannot be exported yet.`, ONLY_GENEANET);
+            throw new ArgumentError(
+              r.source === "familysearch"
+                ? "FamilySearch people are not exported: its Developer Agreement forbids copying API data out without consent."
+                : `A ${r.source} ref cannot be exported yet.`,
+              ONLY_GENEANET,
+            );
           }
           parseRef(r);
         }

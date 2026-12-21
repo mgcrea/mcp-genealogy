@@ -40,7 +40,7 @@ const main = async (): Promise<void> => {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   stderrLogger.warn(
-    `genealogy-mcp connected (read-only toward sources, no credentials; tree=${config.tree ?? "none"}, ` +
+    `genealogy-mcp connected (read-only toward sources; familysearch=${config.familysearch ? "on" : "off"}, tree=${config.tree ?? "none"}, ` +
       `lang=${config.lang}, pacing=${config.minIntervalMs}ms)`,
   );
   for (const line of config.adjusted) stderrLogger.warn(line);

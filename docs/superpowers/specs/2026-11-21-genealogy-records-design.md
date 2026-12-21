@@ -78,8 +78,8 @@ search across every source in one call possible. So this server grows from `mcp-
 - **Geni**: public OAuth 2.0 API with open app registration, active as of May 2026. Needs an app
   id/secret and a user token; see the source section.
 - **FamilySearch**: the API is closed to the general public. Access is through an Innovator
-  Program application, reportedly limited to organisations with a shipping record. Planned only
-  if access is granted.
+  Program application, which issues an app key for the beta environment first. See the source
+  section for what the key's terms allow and how the API behaves.
 - **Filiation** imports GEDCOM 5.5.1 and 7.0 and exports 7.0, with `SOUR`/`PAGE` citations
   (`FiliationKit/GEDCOM`). It is a sandboxed Mac app.
 - **Portability**: anything committed (CI, scripts) must work with BSD tools and Apple's make
@@ -268,7 +268,65 @@ Existing tools keep their names and inputs; their outputs move to the shared sha
 
 ### FamilySearch (phase 5, conditional)
 
-Not designed until access is granted. Its adapter would follow the same pattern.
+Built 2026-12-19 as a read-only proof of concept:
+`familysearch_auth_login`, `familysearch_search_tree`, `familysearch_get_person`,
+`familysearch_get_tree`, registered only when `FAMILYSEARCH_APP_KEY` is set. First signed in
+on 2026-12-21, after developer support registered the redirect URI: sign-in, the user's own
+person, a person with relatives, attached sources, ancestry, descendancy and search all
+answered and went through the adapter.
+
+**What the key's terms constrain.** The key is issued for the beta API only, under terms that
+restrict copying its data out. Hence: `genealogy_export_gedcom` refuses `familysearch` refs,
+nothing FamilySearch answers is cached on disk, the token is kept in memory only, and the
+README, `.env.example` and package keywords do not present it as a supported source. Do not
+widen any of these without checking the terms first.
+
+**How the API behaves** (developers.familysearch.org, read 2026-12-19, and probes that day):
+
+- Beta hosts: `identbeta.familysearch.org` (OAuth), `apibeta.familysearch.org/platform` (API).
+  The docs state no production token or API host and nothing about an integration
+  environment.
+- Sign-in is authorization code with PKCE, no client secret, through the system browser.
+  The authorization page sits behind Incapsula and answers 403 to curl, so a key or a
+  redirect cannot be checked there without a browser. The token endpoint and the API answer
+  plain HTTP clients: a token request with a dummy code tells whether a redirect URI is
+  registered (`unauthorized_client`, "Registered client does not have a redirect URI").
+- Redirect URIs are registered by developer support by mail, exactly as written; a loopback
+  one needs a fixed port over 1024. The default here is `http://127.0.0.1:57938/familysearch-auth`.
+- A token lasts 24 hours, or 60 minutes unused. Refresh tokens are "not available for general
+  use", and unauthenticated sessions and client credentials were refused for this key, so a
+  restart or an idle hour means signing in again.
+- Limits: ancestry 8 generations, descendancy 4, `pids` 200 per request, search `count` 100
+  and `offset + count` under 5000. Throttling is per user, 429 with `Retry-After` in seconds;
+  no numeric limits are published.
+- `/tree/search` answers an Atom feed and does not offer the `x-fs` media types.
+
+**Seen on the beta, 2026-12-21** (raw answers are not committed: they hold a living person and
+data the terms restrict copying):
+
+- `/tree/current-person` answers 303 to the same host, so `fetch` keeps the `Authorization`
+  header. A person's page is `https://beta.familysearch.org/ark:/61903/4:1:<PID>`, as its
+  `identifiers` say.
+- A person read with `relatives` carries `childAndParentsRelationships`, Couple and ParentChild
+  `relationships` (no marriage fact on the Couple in the people read) and the relatives in
+  `persons`.
+- Its `sourceDescriptions` flag does **not** return the attached sources: it describes the
+  people and the tree of the answer (`sd_person_…`, `sd_tree_…`, `sd_collection_0`). The
+  attached sources are `/tree/persons/{pid}/sources`: one person holding `sources[]`
+  (`descriptionId`, `tags`) and the `sourceDescriptions` they name (`about`, `titles`; no
+  `citations` on the indexed-record ones), or 204 when nothing is attached. Tags seen were
+  `Name` and `Gender`, which are not events, so those sources land on the person.
+- Search dates are `[+/-]YYYY[-MM[-DD]]` only; a range or a month name is a 400. The search is
+  fuzzy and answered one entry for two nonsense names, where the docs promise a 204.
+- Search entries are `entries[].content.gedcomx` with `results` as the total, and every
+  person's `display.role` was "Other": parents and spouses are told by the relationships only.
+- A new account's own person on the beta stands alone (no parents, gender Unknown), so the
+  user's own pedigree is empty there until the beta copy holds their tree.
+
+**Still unverified:** a 401 from an expired or idle token, a 429, a merged person's redirect,
+and a source tagged to a Birth or Death fact. The tests' FamilySearch documents stay hand-built
+(the docs' sample person), now matched against these answers, because a capture cannot be
+committed here.
 
 ### `genealogy_export_gedcom`
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { TREE_NAME } from "#/config";
+import { FamilySearchApiError } from "#/sources/familysearch/errors";
 import { DeadlineError, GeneanetApiError } from "#/sources/geneanet/errors";
 
 export type ToolResult = {
@@ -47,7 +48,7 @@ export const toFailure = (err: unknown): ToolResult => {
       status: err.status,
     });
   }
-  if (err instanceof GeneanetApiError) {
+  if (err instanceof GeneanetApiError || err instanceof FamilySearchApiError) {
     return fail(err.message, {
       ...(err.remedy ? { remedy: err.remedy } : {}),
       status: err.status,
